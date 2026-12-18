@@ -1,0 +1,102 @@
+# BAG configuration: the Porsche run_20260813_215733 replay. Its INS had no
+# solution for 40 min and no usable heading, so this runs on raw GNSS + course.
+# The vehicle configuration is config/vehicle.yaml.
+se3_global_fusion:
+  ros__parameters:
+    use_sim_time: true
+
+    lio_topic: /lio/odometry
+    output_topic: /localization/odometry_global
+
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_link
+
+    # Map projection about map_origin_lla [lat_deg, lon_deg, alt_m]: tm
+    # (transverse Mercator, k0 = 1) or utm. Anything but three values takes the
+    # first fix as origin, which is fine for a bag and wrong on a vehicle.
+    map_projection: tm
+    utm_zone: 0
+    map_origin_lla: [0.0]
+
+    max_measurement_delay_s: 0.05
+    # lio_time_offset_s is the WHOLE Ouster-clock -> GNSS-stamp offset, so it is
+    # passed by the run scripts, not set here. For the Porsche bag it is
+    # 1786648950.998096: 1786648950.918096 from the replay clock plus the fixed
+    # +80 ms receiver stamp lag (60-90 ms measured on the live rehearsal).
+    # This is bag timing, not a filter tuning parameter. On the car: measure it.
+    nis_threshold_6dof: 16.81   # chi2_6(0.99)
+    nis_threshold_3dof: 11.34   # chi2_3(0.99), position-only updates
+
+    # Raw GNSS fixes (/sbg/gps_pos). On the Porsche bag this is DGPS for 99.6 %
+    # of the run, while the INS has no solution for the first 2414 s.
+    use_gnss_position: true
+    gnss_topic: /sbg/gps_pos
+    gnss_r_scale: 1.0
+    gnss_r_std_min: 0.1
+    # Keep receiver height uncertainty; vertical drift is handled by Q below.
+    gnss_z_r_scale: 1.0  # raw GNSS height std multiplier; INS unaffected
+
+    # GNSS course over ground as heading (/sbg/gps_vel). Without it yaw is only
+    # loosely tied down by positions and wanders (12.7 deg std measured); with
+    # it, 0.5 deg. Course is only heading while moving, hence the speed gate.
+    use_course_heading: true
+    gnss_velocity_topic: /sbg/gps_vel
+    # Log-tuned course parameters; course is less reliable than INS body heading.
+    heading_min_speed: 1.5
+    heading_std_min_deg: 22.0
+    heading_max_dt_s: 0.15
+    defer_position_seed: true  # general: pair timestamps across callback ordering
+    heading_max_residual_deg: 30.0  # a pi flip of course at a crawl is physics, not noise
+    nis_threshold_yaw: 6.63         # chi2_1(0.99)
+    heading_offset_deg: 0.0
+    course_velocity_std: 0.0  # additional transverse velocity std (m/s); 0 disables
+    course_accel_std_deg: 0.0  # slip std per lateral acceleration (deg/(m/s^2))
+
+    # Full INS pose (/sbg/ekf_nav + /sbg/ekf_quat) instead of raw GNSS, while
+    # the Ellipse-D reports solution_mode >= 4. Not validated on the vehicle
+    # yet; needs the extrinsic below.
+    use_ins_pose: false
+    use_ins_heading: false
+    ins_min_solution_mode: 4
+    r_position_std_min: [0.05, 0.05, 0.10]
+    r_rotation_std_deg_min: [0.2, 0.2, 0.3]
+
+    # Re-anchor after this many consecutive rejections; 0 disables it. One
+    # rejection stays an outlier. With the vehicle pivot and course heading the
+    # full Porsche bag needs none, so this is only the fault-recovery path.
+    reinit_after_rejections: 5
+    # Pass 3: finite transition of alignment corrections at LIO rate. This
+    # softens accepted recovery updates as well as re-anchors; 0 disables.
+    output_blend_s: 2.0
+    robust_k: 2.0  # normalized residual knee; 0 keeps hard statistical gates
+    ins_bias_std: 0.02  # INS relative-position random walk m/sqrt(s); 0 disables
+    # iekf_iterations (2) and adaptive_r_alpha (0.2) also exist; left off: <0.1 % objective, adaptive R untested on car sensors.
+
+    # Pass 3 two-log tuning (GNSS + course): std per sqrt(s), at the vehicle
+    # pivot, in map axes. Numerical values are log-tuned, not sensor constants.
+    q_position_std: [0.06, 0.06, 0.30]
+    q_rotation_std_deg: [0.03, 0.03, 0.45]
+    # Additional process std per sqrt(m) of accumulated LIO path; zero disables.
+    # Both configs use the same tested GNSS fallback recipe. Timing calibration
+    # is separate and must be measured on the car (scripts/estimate_time_offset.py).
+    qd_position_std: [0.0, 0.0, 0.0]
+    qd_rotation_std_deg: [0.0, 0.0, 0.0]
+
+    # /diagnostics. WARN: no fix for this long (LIO dead reckoning) or position
+    # std above warn; ERROR: LIO stale or position std above error.
+    health_fix_timeout_s: 5.0
+    health_lio_timeout_s: 1.0
+    health_warn_std_m: 1.5
+    health_error_std_m: 5.0
+
+    # E = T_liobody_sbgbody. Leave it at identity for GNSS + course: course is
+    # the direction of travel, not the SBG body, and E's yaw would put the two
+    # heading sources 3 deg apart. For use_ins_pose, the Porsche calibration by
+    # scripts/estimate_extrinsic.py is rpy_deg [1.5298, 2.5855, 2.6524]
+    # (position fit RMS 1.11 m, rotation spread 0.34 deg median).
+    extrinsic_xyz: [0.0, 0.0, 0.0]
+    extrinsic_rpy_deg: [0.0, 0.0, 0.0]
+
+    publish_tf: true
+    csv_dir: ""   # set by the launch file

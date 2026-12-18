@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>se3_global_fusion</name>
+  <version>0.1.0</version>
+  <description>SE(3) global alignment EKF fusing Leg-KILO LiDAR-inertial odometry with SBG Ellipse-D INS/GNSS.</description>
+  <maintainer email="135047863+JulesDeLaT-ITESM@users.noreply.github.com">JulesDeLaT-ITESM</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>sbg_driver</depend>
+  <depend>geographiclib</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>eigen</depend>
+
+  <exec_depend>rosbag2_py</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

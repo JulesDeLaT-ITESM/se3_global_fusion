@@ -1,0 +1,115 @@
+# VEHICLE configuration: Carrera Panamericana. Differences from demo.yaml (the
+# bag) are the ones that depend on the car, not the data:
+#   - the Ellipse-D's full INS solution is the primary measurement, with its
+#     multi-antenna heading, which is valid standing still;
+#   - raw GNSS + course are the fallback when the INS degrades;
+#   - the whole sensor-to-GNSS stamp offset is measured and supplied by run scripts;
+#   - the map origin is fixed per stage.
+# FILL BEFORE EACH STAGE: map_origin_lla. FILL ONCE PER BUILD: extrinsic_*,
+# heading_offset_deg (both from a calibration drive, scripts/estimate_extrinsic.py).
+se3_global_fusion:
+  ros__parameters:
+    use_sim_time: false
+
+    lio_topic: /lio/odometry
+    output_topic: /localization/odometry_global
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_link
+
+    # Transverse Mercator about the stage start (the arch for stage 1). Scale
+    # error 0.01 % at 100 km east-west of it, 0.11 % at 300 km; no UTM zone
+    # jumps. PENDING team decision: tm per stage vs utm (set utm_zone then).
+    map_projection: tm
+    utm_zone: 0
+    map_origin_lla: [0.0]          # [lat_deg, lon_deg, alt_m] of the stage start
+
+    # Clock alignment and receiver stamp lag are measured on the car; the run
+    # scripts supply the whole offset. The Porsche +80 ms is bag-specific.
+    max_measurement_delay_s: 0.05
+
+    use_ins_pose: true              # /sbg/ekf_nav + /sbg/ekf_quat, mode >= 4
+    ins_min_solution_mode: 4
+    use_ins_heading: true           # multi-antenna heading, any speed
+    sbg_ned: true                   # car driver runs use_enu: false (NED/FRD)
+    ins_heading_std_min_deg: 0.5
+    r_position_std_min: [0.05, 0.05, 0.10]
+    r_rotation_std_deg_min: [0.2, 0.2, 0.3]
+
+    use_gnss_position: true         # fallback: /sbg/gps_pos
+    gnss_topic: /sbg/gps_pos
+    gnss_r_scale: 1.0
+    gnss_r_std_min: 0.1
+    gnss_z_r_scale: 1.0  # receiver height std; INS unaffected
+    use_course_heading: true        # fallback: /sbg/gps_vel course while moving
+    gnss_velocity_topic: /sbg/gps_vel
+    heading_min_speed: 1.5          # log-tuned GNSS fallback, not INS heading
+    heading_std_min_deg: 22.0
+    heading_max_dt_s: 0.15
+    defer_position_seed: true  # general: pair timestamps across callback ordering
+    heading_max_residual_deg: 30.0
+    heading_offset_deg: 0.0          # course vs SBG body; ~0 if the SBG is aligned to the car
+    course_velocity_std: 0.0  # additional transverse velocity std (m/s); 0 disables
+    course_accel_std_deg: 0.0  # slip std per lateral acceleration (deg/(m/s^2))
+    sbg_status_topic: /sbg/status
+
+    nis_threshold_6dof: 16.81
+    nis_threshold_3dof: 11.34
+    nis_threshold_yaw: 6.63
+    reinit_after_rejections: 5
+    # Pass 3: finite alignment-correction transition at LIO rate; 0 disables.
+    # Pass 5: real/synthetic source-switch replays; vehicle calibration still applies.
+    output_blend_s: 2.0
+    # Output guard: rate-limits routine GNSS/INS corrections of map -> odom in the
+    # published output (translation; rotation is blended over output_blend_s).
+    # The seed is not limited: the first georeferenced output is one step.
+    output_correction_speed_mps: 1.0
+    output_correction_accel_mps2: 1.0
+    # A lag above this after an outage re-anchors in one step once GNSS has been
+    # qualified (std <= max_std) for confirm_s.
+    output_reanchor_offset_m: 5.0
+    output_reanchor_confirm_s: 5.0
+    output_reanchor_max_std_m: 1.5   # car GNSS reports 0.6-1.1 m
+    robust_k: 2.0  # normalized residual knee; 0 keeps hard statistical gates
+    ins_bias_std: 0.0  # INS relative-position random walk m/sqrt(s); 0 = INS position is absolute
+    # iekf_iterations (2) and adaptive_r_alpha (0.2) also exist; left off: <0.1 % objective, adaptive R untested on car sensors.
+
+    # Pass 3 tuning on both logs (GNSS + course fallback). These
+    # values are a starting point; the actual race-car INS is not tested.
+    # Time-noise std per sqrt(s), at the vehicle pivot, in map axes.
+    q_position_std: [0.06, 0.06, 0.30]
+    q_rotation_std_deg: [0.03, 0.03, 0.45]
+    # Additional process std per sqrt(m) of accumulated LIO path; zero disables.
+    qd_position_std: [0.0, 0.0, 0.0]
+    qd_rotation_std_deg: [0.0, 0.0, 0.0]
+
+    health_fix_timeout_s: 5.0
+    health_lio_timeout_s: 1.0
+    health_warn_std_m: 1.0          # = supervisor max_position_stddev (per axis)
+    health_error_std_m: 5.0
+
+    # E = T_liobody_sbgbody. LIO body = base_link (rear axle, 0.365 m up). Roof Ellipse-D IMU
+    # (70056, leverArm = imu) at SBG CSV (1.40, 0, 1.50) from rear axle on ground.
+    # Pitch measured 2026-10-30 from three drives (21 Oct 15:48, 28 Oct Egade prado and dalila):
+    # the SBG body velocity rotated into base_link matches the LIO's vertical velocity at
+    # -1.39 / -1.45 / -1.53 deg (the LIO's own SBG attitude aid runs at -1.55). With 0 here the
+    # vertical check saw v*sin(1.4 deg) = 0.3 m/s above 44 km/h and warned "LIO velocity
+    # disagrees with INS" on healthy drives. Roll 0.0 (attitude fit), yaw 0.0 (absorbed by map->odom).
+    extrinsic_xyz: [1.40, 0.0, 1.135]
+    extrinsic_rpy_deg: [0.0, -1.45, 0.0]
+
+    publish_tf: true
+    publish_before_fix: true        # LIO passthrough (map = odom) until the first fix
+    output_twist_from_ins: true     # georeferenced output: linear twist from ekf_nav at base_link
+    speed_check_min_speed_mps: 2.0  # LIO vs INS speed, checked above this speed
+    speed_check_tau_s: 1.0          # smoothing time constant
+    # Normal LIO vs SBG (car 2026-10-16, Porsche 62 km): p95 |dv| 0.12-0.18 m/s, max 0.97.
+    speed_diff_warn_mps: 0.5
+    speed_diff_error_mps: 1.5
+    speed_ratio_warn: 0.05          # limit = max(speed_diff_*_mps, ratio x INS speed)
+    speed_ratio_error: 0.15
+    vz_diff_warn_mps: 0.3           # LIO vertical drift bursts reached +2 m/s on the car
+    vz_diff_error_mps: 1.0
+    speed_error_hold_s: 2.0         # ERROR only after the error condition holds this long
+    ins_velocity_max_age_s: 0.2
+    csv_dir: ""

@@ -1,0 +1,94 @@
+# Leg-KILO config for the SE(3) fusion DEMO.
+#
+# Copied verbatim from Leg-KILO porsche_ouster.yaml, which stays read-only
+# upstream, with ONE change: loop_closure_enable false.
+#
+# Why: on this bag Leg-KILO diverges non-deterministically -- identical input,
+# identical init, and one run tracks at ~12 m/s while the next reads 67 m/s from
+# the first 20 s and eventually aborts in encodeKey() with a voxel index past
+# +/-524 km. Loop closure runs ICP on a background thread whose interleaving
+# varies run to run, and a bad correction moves the whole trajectory. The demo
+# fuses a local odometry stream against a global fix; it does not need loop
+# closure, so the variance is not worth carrying.
+#
+# Re-enable it (and re-test) if the map itself becomes a deliverable.
+# Porsche Suite Ouster OS1-128 configuration.
+# Topics and T_I_L are derived from the metadata embedded in bag_0.mcap.
+
+lidar_topic: /ouster/points
+imu_topic: /ouster/imu
+
+sensor_type: LIO
+
+# Gravity-aligned startup requires the platform to be stationary initially.
+#
+# Measured, not nominal. The Ouster IMU reads |a| = 9.9585 m/s^2 with the
+# vehicle parked (2501 samples, std 0.26). Declaring 9.81 leaves a permanent
+# 0.148 m/s^2 residual that the filter absorbs partly as attitude tilt, and the
+# parked tilt (-1.451 deg), the LIO-vs-INS pitch bias (-1.43 deg) and the excess
+# road grade (-1.41 deg) all come out as the same number -- that tilt integrated
+# over distance IS the vertical drift (-287 m over 6.5 km).
+#
+# What matters to the ESKF is agreeing with what the sensor reports at rest, not
+# geophysical truth: true local gravity here is nearer 9.78, the remainder being
+# accelerometer scale error in the Ouster's internal IMU.
+# Left at the upstream nominal. The Ouster IMU actually reads 9.9585 m/s^2
+# parked, but gravity turns out not to be the lever on the vertical drift:
+# excess road grade measured -1.48 % at 9.81, -2.45 % at 9.64 and -3.53 % at
+# 9.9585. Not monotonic, so no value nulls it, and tuning a physical constant to
+# cancel a registration error would not survive a different drive anyway.
+gravity: 9.81
+init_type: 2
+
+# Rigid transform from LiDAR frame to the Ouster internal IMU frame (T_I_L).
+# Derived from imu_to_sensor_transform and lidar_to_sensor_transform in metadata.
+extrinsic_T: [0.002441, 0.009725, 0.030662]
+extrinsic_R: [-1, 0, 0, 0, -1, 0, 0, 0, 1]
+
+lidar_type: 2
+time_scale: 1e-9
+min_range: 1.0
+max_range: 150.0
+filter_num: 1
+voxel_grid_resolution: 0.5
+voxel_grid_mode: 1
+voxel_grid_target_num: 3000
+voxel_grid_overshoot: 1.5
+
+ndt_enable: true
+p2plane_enable: true
+voxel_size: 0.5
+beam_err: 0.1
+dept_err: 0.04
+voxel_max_num: 50
+planar_ratio: 0.1
+planar_thickness: 0.1
+nearby_type: 0
+capacity: 300000
+ndt_min_points: 5
+
+kf_trans_threshold: 0.3
+kf_degree_threshold: 10.0
+kf_max_num_submap: 20
+kf_max_dist_submap: 5.0
+
+loop_closure_enable: false
+loop_search_radius: 10.0
+loop_min_id_separation: 50
+loop_icp_max_corr_dist: 2.0
+loop_icp_max_iterations: 20
+loop_icp_fitness_threshold: 0.7
+loop_verify_max_attempts: 1
+loop_kiss_matcher_enabled: false
+loop_kiss_refine_min_id_gap: 100
+loop_kiss_inliers_threshold: 40
+loop_kiss_use_quatro: true
+
+enable_second_step_eskf: true
+ieskf_max_iterations: 3
+
+imu_acc_meas_noise: 0.1
+imu_gyr_meas_noise: 0.01
+p2plane_kernel_threshold: 5.0
+ndt_kernel_threshold: 5.0
+
